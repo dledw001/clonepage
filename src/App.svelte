@@ -17,6 +17,7 @@
   import { HomeLayoutStore, defaultHomeSettings, homeSectionFromSearch, type LayoutState } from './lib/home';
   import Infrastructure from './components/Infrastructure.svelte';
   import Economy from './components/Economy.svelte';
+  import RadarrSubmit from './components/RadarrSubmit.svelte';
   import SavedArticle from './components/SavedArticle.svelte';
   import { PageNavigation, isPlainClick } from './lib/navigation';
 
@@ -45,10 +46,10 @@
   });
   function routeFromPath(path: string) {
     const reader = /^\/reading\/([A-Za-z0-9_-]{1,80})\/?$/.exec(path);
-    return { page: reader ? 'reader' as const : path.replace(/\/$/, '') === '/infrastructure' ? 'infrastructure' as const : path.replace(/\/$/, '') === '/hacker-news' ? 'hacker-news' as const : path.replace(/\/$/, '') === '/economy' ? 'economy' as const : 'home' as const, articleId: reader?.[1] ?? '' };
+    return { page: reader ? 'reader' as const : path.replace(/\/$/, '') === '/infrastructure' ? 'infrastructure' as const : path.replace(/\/$/, '') === '/hacker-news' ? 'hacker-news' as const : path.replace(/\/$/, '') === '/economy' ? 'economy' as const : path.replace(/\/$/, '') === '/radarr-submit' ? 'radarr-submit' as const : 'home' as const, articleId: reader?.[1] ?? '' };
   }
   const initialRoute = routeFromPath(typeof window !== 'undefined' ? window.location.pathname : '/');
-  let page = $state<'home' | 'infrastructure' | 'reader' | 'hacker-news' | 'economy'>(initialRoute.page);
+  let page = $state<'home' | 'infrastructure' | 'reader' | 'hacker-news' | 'economy' | 'radarr-submit'>(initialRoute.page);
   let readerId = $state(initialRoute.articleId);
   let monitorFocus = $state(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('monitor'));
   let homeVisited = $state(initialRoute.page === 'home');
@@ -204,6 +205,8 @@
         <HackerNews onnavigate={navigate} />
       {:else if page === 'economy'}
         <Economy />
+      {:else if page === 'radarr-submit'}
+        <RadarrSubmit />
       {:else if page === 'infrastructure'}
         <Infrastructure {monitorFocus} />
       {/if}

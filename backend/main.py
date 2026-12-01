@@ -29,6 +29,7 @@ from article_progress import HTML_PROGRESS_COLUMNS, HTML_PROGRESS_NAMES, initial
 from home import initialize_home, router as home_router
 from weather import WeatherGateway, router as weather_router
 from economy import EconomyGateway, initialize_economy, router as economy_router
+from radarr import RadarrGateway, initialize_radarr, router as radarr_router
 
 import re
 
@@ -229,6 +230,7 @@ async def lifespan(app: FastAPI):
     initialize_availability()
     initialize_home()
     initialize_economy()
+    initialize_radarr()
     app.state.dsm_sessions = DSMSessions()
 
     nas_url = os.getenv("NAS_TEMPS_URL", "http://10.0.0.149:8888").rstrip("/") + "/"
@@ -254,7 +256,10 @@ async def lifespan(app: FastAPI):
     ) as weather_client, httpx.AsyncClient(
         timeout=httpx.Timeout(20.0, connect=5.0), follow_redirects=False, trust_env=False,
         headers={"User-Agent": "Mozilla/5.0 (compatible; Clonepage/1.0; personal dashboard)"},
-    ) as economy_client:
+    ) as economy_client, httpx.AsyncClient(
+        timeout=httpx.Timeout(20.0, connect=4.0), follow_redirects=False, trust_env=False,
+    ) as radarr_client:
+        app.state.radarr = RadarrGateway(radarr_client, os.getenv("RADARR_URL", ""), os.getenv("RADARR_API_KEY", ""))
         app.state.economy = EconomyGateway(economy_client)
         economy_poll = asyncio.create_task(app.state.economy.run())
         app.state.weather = WeatherGateway(weather_client)
@@ -305,6 +310,7 @@ app.include_router(article_progress_router)
 app.include_router(home_router)
 app.include_router(weather_router)
 app.include_router(economy_router)
+app.include_router(radarr_router)
 app.include_router(availability_router)
 app.include_router(shortcuts_router)
 app.include_router(dsm_router)
@@ -313,7 +319,7 @@ app.include_router(dsm_router)
 @app.middleware("http")
 async def protect_dsm_responses(request, call_next):
     response = await call_next(request)
-    if request.url.path.startswith("/api/dsm/"):
+    if request.url.path.startswith(("/api/dsm/", "/api/radarr/")):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["X-Content-Type-Options"] = "nosniff"
