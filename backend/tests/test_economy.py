@@ -312,6 +312,32 @@ class GatewayTests(unittest.IsolatedAsyncioTestCase):
     def row(self, series_id='UNRATE'):
         with main.database() as db:return dict(db.execute('SELECT * FROM economic_series WHERE id=?', (series_id,)).fetchone())
 
+    async def test_fred_uses_standard_client_header_without_changing_nyfed_requests(self):
+        legacy_agent = 'Mozilla/5.0 (compatible; Clonepage/1.0; personal dashboard)'
+
+        async def filter_header(request):
+            if request.url.host == 'fred.stlouisfed.org' and request.headers.get('User-Agent') == legacy_agent:
+                raise httpx.ReadTimeout('Custom header filtered', request=request)
+            return await self.handle(request)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(filter_header), headers={'User-Agent': legacy_agent}) as client:
+            gateway = EconomyGateway(client, lambda:self.now)
+            await gateway.collect(BY_ID['UNRATE'])
+            await gateway.collect(BY_ID['NYFED_AUTO90'])
+            self.assertEqual(client.headers['User-Agent'], legacy_agent)
+
+        self.assertIsNone(self.row('UNRATE')['error'])
+        self.assertIsNotNone(self.row('UNRATE')['fred_updated_at'])
+        self.assertIsNone(self.row('NYFED_AUTO90')['error'])
+        fred_requests = [request for request in self.calls if request.url.host == 'fred.stlouisfed.org']
+        self.assertEqual(len(fred_requests), 2)
+        self.assertTrue(any(request.url.path.endswith('fredgraph.csv') for request in fred_requests))
+        self.assertTrue(any(request.url.path.startswith('/series/') for request in fred_requests))
+        self.assertTrue(all(request.headers['User-Agent'] == f'python-httpx/{httpx.__version__}' for request in fred_requests))
+        nyfed_requests = [request for request in self.calls if request.url.host == 'www.newyorkfed.org']
+        self.assertEqual(len(nyfed_requests), 2)
+        self.assertTrue(all(request.headers['User-Agent'] == legacy_agent for request in nyfed_requests))
+
     async def test_explicit_windows_preserve_native_frequency_and_respect_rolling_limits(self):
         for series_id, expected in [('SP500', '2020-10-14'), ('BAMLH0A0HYM2', '2023-11-14'), ('PCEPILFE', '2020-10-14')]:
             await self.gateway.collect(BY_ID[series_id])

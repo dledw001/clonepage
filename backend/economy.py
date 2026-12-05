@@ -25,6 +25,7 @@ INCOMPLETE_HISTORY = "FRED returned incomplete history. Previous observations ar
 # Null rows and unreleased monthly/quarterly periods need no invented observations.
 HISTORY_TOLERANCE = {"Daily": (10, 14, 14), "Weekly": (14, 28, 35), "Monthly": (45, 93, 180), "Quarterly": (100, 200, 370)}
 FRED = "https://fred.stlouisfed.org"
+FRED_USER_AGENT = f"python-httpx/{httpx.__version__}"
 
 
 @dataclass(frozen=True)
@@ -287,7 +288,11 @@ class EconomyGateway:
         self.limit = asyncio.Semaphore(2)
 
     async def read(self, url, params=None):
-        async with self.client.stream("GET", url, params=params) as response:
+        # FRED times out for our custom client header on the NAS. Use HTTPX's
+        # standard identity for both FRED downloads and publication metadata.
+        # Other providers retain the shared client's existing headers.
+        headers = {"User-Agent": FRED_USER_AGENT} if httpx.URL(url).host == "fred.stlouisfed.org" else None
+        async with self.client.stream("GET", url, params=params, headers=headers) as response:
             response.raise_for_status()
             if response.status_code != 200:
                 raise ValueError("FRED redirect or empty response")
